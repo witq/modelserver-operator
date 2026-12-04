@@ -1,0 +1,9 @@
+apiVersion: ml.witek.org/v1alpha1
+kind: ModelServer
+metadata:
+  labels:
+    app.kubernetes.io/name: modelserver-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: modelserver-sample
+spec:
+  # TODO(user): Add fields here
