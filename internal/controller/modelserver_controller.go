@@ -41,9 +41,9 @@ type ModelServerReconciler struct {
 	Scheme *runtime.Scheme
 }
 
-// +kubebuilder:rbac:groups=ml.witek.dev,resources=modelservers,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=ml.witek.dev,resources=modelservers/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=ml.witek.dev,resources=modelservers/finalizers,verbs=update
+// +kubebuilder:rbac:groups=ml.witek.org,resources=modelservers,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=ml.witek.org,resources=modelservers/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=ml.witek.org,resources=modelservers/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=core,resources=services,verbs=get;list;watch;create;update;patch;delete
 

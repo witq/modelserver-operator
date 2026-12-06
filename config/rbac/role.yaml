@@ -29,7 +29,7 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ml.witek.dev
+  - ml.witek.org
   resources:
   - modelservers
   verbs:
@@ -41,13 +41,13 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ml.witek.dev
+  - ml.witek.org
   resources:
   - modelservers/finalizers
   verbs:
   - update
 - apiGroups:
-  - ml.witek.dev
+  - ml.witek.org
   resources:
   - modelservers/status
   verbs:
