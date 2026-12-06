@@ -65,6 +65,7 @@ spec:
                 minLength: 1
                 type: string
               port:
+                default: 8080
                 format: int32
                 maximum: 65535
                 minimum: 1

@@ -31,7 +31,7 @@ type Runtime string
 
 const (
 	RuntimeONNX   Runtime = "onnx"
-	RuntineCustom Runtime = "custom"
+	RuntimeCustom Runtime = "custom"
 )
 
 // Phase is a human friendly summary. Conditions are the real contract.
@@ -71,7 +71,7 @@ type ModelServerSpec struct {
 
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=65535
-	// +kubebuilder:default:8080
+	// +kubebuilder:default=8080
 	// +optional
 	Port int32 `json:"port,omitempty"`
 
