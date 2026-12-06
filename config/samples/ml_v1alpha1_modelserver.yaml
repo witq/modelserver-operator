@@ -4,6 +4,10 @@ metadata:
   labels:
     app.kubernetes.io/name: modelserver-operator
     app.kubernetes.io/managed-by: kustomize
-  name: modelserver-sample
+  name: iris
 spec:
-  # TODO(user): Add fields here
+  modelURI: "https://raw.githubusercontent.com/onnx/onnx/main/README.md"
+  runtime: "custom"
+  image: "nginx:1.27-alpine"
+  port: 80
+  replicas: 2

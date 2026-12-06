@@ -17,6 +17,7 @@ limitations under the License.
 package v1alpha1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -24,25 +25,70 @@ import (
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
+// Runtime selects the serving image when spec.image is empty
+// +kubebuilder:validation:Enum=onnx;custom
+type Runtime string
+
+const (
+	RuntimeONNX   Runtime = "onnx"
+	RuntineCustom Runtime = "custom"
+)
+
+// Phase is a human friendly summary. Conditions are the real contract.
+// +kubebuilder:validation:Enum=Pending;Ready;Failed
+type Phase string
+
+const (
+	PhasePending Phase = "Pending"
+	PhaseReady   Phase = "Ready"
+	PhaseFailed  Phase = "Failed"
+)
+
+// TypeReady is the condition type the controller maintains.
+const TypeReady = "Ready"
+
 // ModelServerSpec defines the desired state of ModelServer
 type ModelServerSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
+	// ModelURI is where the init container downloads the model from.
+	// Scheme is checked in webhook for better error messages than regex failure.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	ModelURI string `json:"modelURI"`
 
-	// foo is an example field of ModelServer. Edit modelserver_types.go to remove/update
+	// +kubebuilder:default=onnx
 	// +optional
-	Foo *string `json:"foo,omitempty"`
+	Runtime Runtime `json:"runtime,omitempty"`
+
+	// Image overrides the default runtime serving image. Required if runtime is custom.
+	// +optional
+	Image string `json:"image,omitempty"`
+
+	// Pointer so that a 0 (scale to no replicas) is different from "not set".
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:default=1
+	// +optional
+	Replicas *int32 `json:"replicas,omitempty"`
+
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	// +kubebuilder:default:8080
+	// +optional
+	Port int32 `json:"port,omitempty"`
+
+	// +optional
+	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 }
 
 // ModelServerStatus defines the observed state of ModelServer.
 type ModelServerStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-
-	// For Kubernetes API conventions, see:
-	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
+	// +optional
+	Phase Phase `json:"phase,omitempty"`
+	// +optional
+	Endpoint string `json:"endpoint,omitempty"`
+	// +optional
+	AvailableReplicas int32 `json:"availableReplicas,omitempty"`
+	// ObservedGeneration is metadata.generation from which the status has been computed.
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 
 	// conditions represent the current state of the ModelServer resource.
 	// Each condition has a unique type and reflects the status of a specific aspect of the resource.
@@ -59,10 +105,14 @@ type ModelServerStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
+// ModelServer is the Schema for the modelservers API
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-
-// ModelServer is the Schema for the modelservers API
+// +kubebuilder:resource:shortName=ms
+// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
+// +kubebuilder:printcolumn:name="Available",type=integer,JSONPath=`.status.availableReplicas`
+// +kubebuilder:printcolumn:name="Endpoint",type=string,JSONPath=`.status.endpoint`
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 type ModelServer struct {
 	metav1.TypeMeta `json:",inline"`
 
@@ -79,9 +129,8 @@ type ModelServer struct {
 	Status ModelServerStatus `json:"status,omitzero"`
 }
 
-// +kubebuilder:object:root=true
-
 // ModelServerList contains a list of ModelServer
+// +kubebuilder:object:root=true
 type ModelServerList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitzero"`
