@@ -6,8 +6,7 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: iris
 spec:
-  modelURI: "https://raw.githubusercontent.com/onnx/onnx/main/README.md"
-  runtime: "custom"
-  image: "nginx:1.27-alpine"
+  modelURI: "https://github.com/witq/modelserver-operator/raw/refs/heads/main/demo/model.onnx"
+  runtime: "onnx"
   port: 80
   replicas: 2
