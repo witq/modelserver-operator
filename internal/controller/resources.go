@@ -14,6 +14,7 @@ import (
 )
 
 const (
+	models              = "models"
 	modelDir            = "/models"
 	modelFile           = "/models/model.onnx"
 	onnxImage           = "modelserver-onnx:dev"
@@ -43,7 +44,7 @@ func mutateDeployment(ms *mlv1alpha1.ModelServer, dep *appsv1.Deployment) {
 	t.Labels = labels
 	t.Spec.Volumes = []corev1.Volume{
 		{
-			Name: "models",
+			Name: models,
 			VolumeSource: corev1.VolumeSource{
 				EmptyDir: &corev1.EmptyDirVolumeSource{},
 			},
@@ -67,7 +68,7 @@ func fetchContainer(ms *mlv1alpha1.ModelServer) corev1.Container {
 		},
 		VolumeMounts: []corev1.VolumeMount{
 			{
-				Name:      "models",
+				Name:      models,
 				MountPath: modelDir,
 			},
 		},
@@ -117,7 +118,7 @@ func serverContainer(ms *mlv1alpha1.ModelServer) corev1.Container {
 		},
 		VolumeMounts: []corev1.VolumeMount{
 			{
-				Name:      "models",
+				Name:      models,
 				MountPath: modelDir,
 				ReadOnly:  true,
 			},

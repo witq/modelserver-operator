@@ -80,7 +80,7 @@ func (r *ModelServerReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	// 3. Service, same pattern.
 	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: ms.Name, Namespace: ms.Namespace}}
-	op, err = controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
 		mutateService(&ms, svc)
 
 		return controllerutil.SetControllerReference(&ms, svc, r.Scheme)

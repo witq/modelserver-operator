@@ -8,5 +8,4 @@ metadata:
 spec:
   modelURI: "https://github.com/witq/modelserver-operator/raw/refs/heads/main/demo/model.onnx"
   runtime: "onnx"
-  port: 80
   replicas: 2

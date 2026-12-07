@@ -11,6 +11,12 @@ import (
 	mlv1alpha1 "github.com/witq/modelserver-operator.git/api/v1alpha1"
 )
 
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+	schemeS3    = "s3"
+)
+
 func validateModelServer(ms *mlv1alpha1.ModelServer) (admission.Warnings, error) {
 	var errs field.ErrorList
 	var warnings admission.Warnings
@@ -21,11 +27,11 @@ func validateModelServer(ms *mlv1alpha1.ModelServer) (admission.Warnings, error)
 	switch {
 	case err != nil:
 		errs = append(errs, field.Invalid(spec.Child("modelURI"), ms.Spec.ModelURI, err.Error()))
-	case u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "s3":
-		errs = append(errs, field.NotSupported(spec.Child("modelURI"), u.Scheme, []string{"http", "https", "s3"}))
+	case u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS && u.Scheme != schemeS3:
+		errs = append(errs, field.NotSupported(spec.Child("modelURI"), u.Scheme, []string{schemeHTTP, schemeHTTPS, schemeS3}))
 	case u.Host == "":
 		errs = append(errs, field.Invalid(spec.Child("modelURI"), ms.Spec.ModelURI, "must include a host or bucket"))
-	case u.Scheme == "http":
+	case u.Scheme == schemeHTTP:
 		warnings = append(warnings, "modelURI uses plain http; prefer https")
 	}
 
