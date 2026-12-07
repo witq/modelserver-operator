@@ -1,2 +1,5 @@
 [tools]
 go = "1.26"
+kubectl = "1.37"
+kubebuilder = "4.16"
+kind = "0.33"

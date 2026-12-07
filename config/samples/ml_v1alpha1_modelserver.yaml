@@ -9,3 +9,4 @@ spec:
   modelURI: "https://github.com/witq/modelserver-operator/raw/refs/heads/main/demo/model.onnx"
   runtime: "onnx"
   replicas: 2
+  port: 8080
