@@ -34,6 +34,7 @@ func labelsFor(ms *mlv1alpha1.ModelServer) map[string]string {
 func mutateDeployment(ms *mlv1alpha1.ModelServer, dep *appsv1.Deployment) {
 	labels := labelsFor(ms)
 
+	dep.Labels = labels
 	// spec.selector is immutable, so ony set it on create.
 	if dep.CreationTimestamp.IsZero() {
 		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: labels}
@@ -132,8 +133,11 @@ func serverContainer(ms *mlv1alpha1.ModelServer) corev1.Container {
 }
 
 func mutateService(ms *mlv1alpha1.ModelServer, svc *corev1.Service) {
+	labels := labelsFor(ms)
+
+	svc.Labels = labels
 	// Dont touch spec.clusterIP, it's immutable and set by the API server.
-	svc.Spec.Selector = labelsFor(ms)
+	svc.Spec.Selector = labels
 	svc.Spec.Ports = []corev1.ServicePort{
 		{
 			Name:       "http",
