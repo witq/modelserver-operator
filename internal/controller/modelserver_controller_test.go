@@ -18,6 +18,9 @@ package controller
 
 import (
 	"context"
+	"strings"
+	"testing"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -54,6 +57,7 @@ var _ = Describe("ModelServer controller", func() {
 		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
 		Expect(*dep.Spec.Replicas).To(Equal(int32(2)))
 		Expect(dep.Spec.Template.Spec.InitContainers).To(HaveLen(1))
+		Expect(dep.Spec.Template.Spec.InitContainers[0].TerminationMessagePolicy).To(Equal(corev1.TerminationMessageFallbackToLogsOnError))
 		Expect(dep.Spec.Template.Spec.Containers[0].Image).To(Equal("modelserver-onnx:dev"))
 		Expect(dep.OwnerReferences).To(HaveLen(1))
 		Expect(dep.OwnerReferences[0].Kind).To(Equal("ModelServer"))
@@ -88,12 +92,101 @@ var _ = Describe("ModelServer controller", func() {
 		Expect(meta.IsStatusConditionTrue(ms.Status.Conditions, mlv1alpha1.TypeReady)).To(BeTrue())
 	})
 
+	It("reports Downloading while the init container runs", func() {
+		key := createModelServer(ctx, "downloading")
+		reconcileOnce(key)
+		createPod(ctx, key.Name, corev1.ContainerStatus{Name: fetchContainerName, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}})
+		reconcileOnce(key)
+
+		ms := &mlv1alpha1.ModelServer{}
+		Expect(k8sClient.Get(ctx, key, ms)).To(Succeed())
+		Expect(ms.Status.Phase).To(Equal(mlv1alpha1.PhaseDownloading))
+		Expect(meta.FindStatusCondition(ms.Status.Conditions, mlv1alpha1.TypeReady).Reason).To(Equal("Downloading"))
+	})
+
+	It("reports Failed when the download fails", func() {
+		key := createModelServer(ctx, "dlfail")
+		reconcileOnce(key)
+		createPod(ctx, key.Name, corev1.ContainerStatus{
+			Name:  fetchContainerName,
+			State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}},
+			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+				ExitCode: 22, Message: "curl: (22) The requested URL returned error: 404",
+			}},
+		})
+		reconcileOnce(key)
+
+		ms := &mlv1alpha1.ModelServer{}
+		Expect(k8sClient.Get(ctx, key, ms)).To(Succeed())
+		Expect(ms.Status.Phase).To(Equal(mlv1alpha1.PhaseFailed))
+		c := meta.FindStatusCondition(ms.Status.Conditions, mlv1alpha1.TypeReady)
+		Expect(c.Reason).To(Equal("DownloadFailed"))
+		Expect(c.Message).To(ContainSubstring("404"))
+		Expect(c.Message).To(ContainSubstring("exited with code 22"))
+	})
+
+	It("reports Ready when the download finished", func() {
+		key := createModelServer(ctx, "dldone")
+		reconcileOnce(key)
+		createPod(ctx, key.Name, corev1.ContainerStatus{Name: fetchContainerName, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0}}})
+
+		dep := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
+		dep.Status.ObservedGeneration = dep.Generation
+		dep.Status.Replicas, dep.Status.UpdatedReplicas = 2, 2
+		dep.Status.ReadyReplicas, dep.Status.AvailableReplicas = 2, 2
+		Expect(k8sClient.Status().Update(ctx, dep)).To(Succeed())
+		reconcileOnce(key)
+
+		ms := &mlv1alpha1.ModelServer{}
+		Expect(k8sClient.Get(ctx, key, ms)).To(Succeed())
+		Expect(ms.Status.Phase).To(Equal(mlv1alpha1.PhaseReady))
+	})
+
+	It("reports Ready when fully available despite a leftover downloading pod", func() {
+		key := createModelServer(ctx, "leftover")
+		reconcileOnce(key)
+		createPod(ctx, key.Name, corev1.ContainerStatus{Name: fetchContainerName, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}})
+
+		dep := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
+		dep.Status.ObservedGeneration = dep.Generation
+		dep.Status.Replicas, dep.Status.UpdatedReplicas = 2, 2
+		dep.Status.ReadyReplicas, dep.Status.AvailableReplicas = 2, 2
+		Expect(k8sClient.Status().Update(ctx, dep)).To(Succeed())
+		reconcileOnce(key)
+
+		ms := &mlv1alpha1.ModelServer{}
+		Expect(k8sClient.Get(ctx, key, ms)).To(Succeed())
+		Expect(ms.Status.Phase).To(Equal(mlv1alpha1.PhaseReady))
+	})
+
+	It("reports Failed on a ReplicaFailure condition", func() {
+		key := createModelServer(ctx, "replicafail")
+		reconcileOnce(key)
+
+		dep := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
+		dep.Status.Conditions = []appsv1.DeploymentCondition{{
+			Type: appsv1.DeploymentReplicaFailure, Status: corev1.ConditionTrue, Reason: "FailedCreate", Message: "exceeded quota",
+		}}
+		Expect(k8sClient.Status().Update(ctx, dep)).To(Succeed())
+		reconcileOnce(key)
+
+		ms := &mlv1alpha1.ModelServer{}
+		Expect(k8sClient.Get(ctx, key, ms)).To(Succeed())
+		Expect(ms.Status.Phase).To(Equal(mlv1alpha1.PhaseFailed))
+		c := meta.FindStatusCondition(ms.Status.Conditions, mlv1alpha1.TypeReady)
+		Expect(c.Reason).To(Equal("ReplicaFailure"))
+		Expect(c.Message).To(Equal("exceeded quota"))
+	})
+
 	It("changes the pod template when modelURI changes", func() {
 		key := createModelServer(ctx, "rollout")
 		reconcileOnce(key)
 		dep := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
-		before := dep.Spec.Template.Annotations["ml.witek.dev/model-hash"]
+		before := dep.Spec.Template.Annotations[modelHashAnnotation]
 
 		ms := &mlv1alpha1.ModelServer{}
 		Expect(k8sClient.Get(ctx, key, ms)).To(Succeed())
@@ -102,7 +195,7 @@ var _ = Describe("ModelServer controller", func() {
 		reconcileOnce(key)
 
 		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
-		Expect(dep.Spec.Template.Annotations["ml.witek.dev/model-hash"]).NotTo(Equal(before))
+		Expect(dep.Spec.Template.Annotations[modelHashAnnotation]).NotTo(Equal(before))
 	})
 
 	It("is idempotent", func() {
@@ -123,7 +216,7 @@ func createModelServer(ctx context.Context, name string) types.NamespacedName {
 	ms := &mlv1alpha1.ModelServer{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
-			Namespace: "default",
+			Namespace: testNamespace,
 		},
 		Spec: mlv1alpha1.ModelServerSpec{
 			ModelURI: "https://example.com/model.onnx",
@@ -135,5 +228,72 @@ func createModelServer(ctx context.Context, name string) types.NamespacedName {
 
 	Expect(k8sClient.Create(ctx, ms)).To(Succeed())
 
-	return types.NamespacedName{Name: name, Namespace: "default"}
+	return types.NamespacedName{Name: name, Namespace: testNamespace}
 }
+
+// createPod creates a pod matching the ModelServer's labels with the given init container status.
+func createPod(ctx context.Context, msName string, init corev1.ContainerStatus) {
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      msName + "-pod",
+			Namespace: testNamespace,
+			Labels:    labelsFor(&mlv1alpha1.ModelServer{ObjectMeta: metav1.ObjectMeta{Name: msName}}),
+		},
+		Spec: corev1.PodSpec{
+			InitContainers: []corev1.Container{{Name: fetchContainerName, Image: "busybox"}},
+			Containers:     []corev1.Container{{Name: "c", Image: "busybox"}},
+		},
+	}
+	Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+	pod.Status.InitContainerStatuses = []corev1.ContainerStatus{init}
+	Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+}
+
+func TestDownloadState(t *testing.T) {
+	pod := func(st corev1.ContainerStatus) corev1.Pod {
+		st.Name = fetchContainerName
+
+		return corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: "p"},
+			Status:     corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{st}},
+		}
+	}
+	waiting := func(reason string) corev1.ContainerState {
+		return corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: "msg"}}
+	}
+	deleted := pod(corev1.ContainerStatus{State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1}}})
+	deleted.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+
+	tests := []struct {
+		name        string
+		pod         corev1.Pod
+		downloading bool
+		failSub     string
+	}{
+		{"running", pod(corev1.ContainerStatus{State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}), true, ""},
+		{"PodInitializing", pod(corev1.ContainerStatus{State: waiting("PodInitializing")}), true, ""},
+		{"CrashLoopBackOff with last termination", pod(corev1.ContainerStatus{
+			State:                waiting("CrashLoopBackOff"),
+			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 22, Message: "404"}},
+		}), false, "exited with code 22: 404"},
+		{"CrashLoopBackOff without", pod(corev1.ContainerStatus{State: waiting("CrashLoopBackOff")}), false, "CrashLoopBackOff"},
+		{"ImagePullBackOff", pod(corev1.ContainerStatus{State: waiting("ImagePullBackOff")}), false, "ImagePullBackOff): msg"},
+		{"ErrImagePull", pod(corev1.ContainerStatus{State: waiting("ErrImagePull")}), false, "ErrImagePull): msg"},
+		{"terminated 0", pod(corev1.ContainerStatus{State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{}}}), false, ""},
+		{"terminated non-zero", pod(corev1.ContainerStatus{State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 2, Message: "boom"}}}), false, "exited with code 2: boom"},
+		{"deleting pod skipped", deleted, false, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			downloading, fail := downloadState([]corev1.Pod{tt.pod})
+			if downloading != tt.downloading {
+				t.Errorf("downloading = %v, want %v", downloading, tt.downloading)
+			}
+			if tt.failSub == "" && fail != "" || !strings.Contains(fail, tt.failSub) {
+				t.Errorf("failMsg = %q, want substring %q", fail, tt.failSub)
+			}
+		})
+	}
+}
+
+const testNamespace = "default"

@@ -35,13 +35,14 @@ const (
 )
 
 // Phase is a human friendly summary. Conditions are the real contract.
-// +kubebuilder:validation:Enum=Pending;Ready;Failed
+// +kubebuilder:validation:Enum=Pending;Downloading;Ready;Failed
 type Phase string
 
 const (
-	PhasePending Phase = "Pending"
-	PhaseReady   Phase = "Ready"
-	PhaseFailed  Phase = "Failed"
+	PhasePending     Phase = "Pending"
+	PhaseDownloading Phase = "Downloading"
+	PhaseReady       Phase = "Ready"
+	PhaseFailed      Phase = "Failed"
 )
 
 // TypeReady is the condition type the controller maintains.

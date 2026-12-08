@@ -20,14 +20,21 @@ const (
 	onnxImage           = "modelserver-onnx:dev"
 	curlImage           = "curlimages/curl:8.23.0"
 	awsCLIImage         = "amazon/aws-cli:2.43.2"
-	modelHashAnnotation = "ml.witek.dev/model-hash"
+	modelHashAnnotation = "ml.witek.org/model-hash"
+	fetchContainerName  = "fetch-model"
+)
+
+// Managed-by label, used to select Pods in the cache and map them back to a ModelServer.
+const (
+	ManagedByKey   = "app.kubernetes.io/managed-by"
+	ManagedByValue = "modelserver-operator"
 )
 
 func labelsFor(ms *mlv1alpha1.ModelServer) map[string]string {
 	return map[string]string{
-		"app.kubernetes.io/name":       "modelserver",
-		"app.kubernetes.io/instance":   ms.Name,
-		"app.kubernetes.io/managed-by": "modelserver-operator",
+		"app.kubernetes.io/name":     "modelserver",
+		"app.kubernetes.io/instance": ms.Name,
+		ManagedByKey:                 ManagedByValue,
 	}
 }
 
@@ -60,7 +67,7 @@ func mutateDeployment(ms *mlv1alpha1.ModelServer, dep *appsv1.Deployment) {
 
 func fetchContainer(ms *mlv1alpha1.ModelServer) corev1.Container {
 	c := corev1.Container{
-		Name: "fetch-model",
+		Name: fetchContainerName,
 		Env: []corev1.EnvVar{
 			{
 				Name:  "MODEL_URI",
@@ -75,9 +82,12 @@ func fetchContainer(ms *mlv1alpha1.ModelServer) corev1.Container {
 		},
 	}
 
+	// Surface curl's error text in Terminated.Message
+	c.TerminationMessagePolicy = corev1.TerminationMessageFallbackToLogsOnError
+
 	if strings.HasPrefix(ms.Spec.ModelURI, "s3://") {
 		c.Image = awsCLIImage
-		c.Command = []string{"sh", "-c", `aws cp "$MODEL_URI" ` + modelFile}
+		c.Command = []string{"sh", "-c", `aws s3 cp "$MODEL_URI" ` + modelFile}
 	} else {
 		c.Image = curlImage
 		c.Command = []string{"sh", "-c", "curl -fsSL --retry 3 -o " + modelFile + ` "$MODEL_URI"`}

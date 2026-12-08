@@ -234,6 +234,7 @@ spec:
                   real contract.
                 enum:
                 - Pending
+                - Downloading
                 - Ready
                 - Failed
                 type: string

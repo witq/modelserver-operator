@@ -29,7 +29,7 @@ For each `ModelServer` the operator manages:
 
 - **A Deployment.** Each pod has an init container that downloads `modelURI` into a shared `emptyDir`. The serving container then loads the model from `/models` and exposes `POST /predict` and `GET /healthz`.
 - **A Service** in front of the pods, listeningon `spec.port`.
-- **Status:** `phase`, `endpoint`, `availableReplicas`, `observedGeneration` and a `Ready` condition.
+- **Status:** `phase`, `endpoint`, `availableReplicas`, `observedGeneration` and a `Ready` condition. `phase` is one of `Pending`, `Downloading`, `Ready` or `Failed`; precedence is: progress deadline exceeded (`Failed`), scaled to zero, `Ready` (current pod template fully rolled out and all replicas available), then a failed download (`Failed`/`DownloadFailed`, with curl's error or the image-pull reason in the message, even while old pods still serve), `Downloading`, a Deployment `ReplicaFailure` such as a quota rejection (`Failed`/`ReplicaFailure`), and otherwise `Pending`/`RollingOut`.
 
 Deleting the `ModelServer` deletes everything it created.
 
@@ -117,7 +117,7 @@ The serving image (`serving/`) is a short FastAPI app. It loads the model with o
 make test
 ```
 
-- **Controller tests** run against [envtest](https://book.kubebuilder.io/reference/envtest), a real kube-apiserver and etcd with the CRDs installed. They call `Reconcile` directly and cover child creation and ownership, the `Ready` transition (with Deployment status simulated, since envtest has no Deployment controller), rollout on `modelURI` change, and idempotency.
+- **Controller tests** run against [envtest](https://book.kubebuilder.io/reference/envtest), a real kube-apiserver and etcd with the CRDs installed. They call `Reconcile` directly and cover child creation and ownership, the `Downloading` and `DownloadFailed` states (init container states simulated on Pod objects), the `Ready` transition (with Deployment status simulated, since envtest has no Deployment controller), rollout on `modelURI` change, and idempotency.
 - **Webhook rules** are a pure function with a table test: allowed and rejected schemes, missing host, the plain-http warning, `custom` without `image`, negative replicas.
 
 The tests use unique names and simulate the status they need.
@@ -125,7 +125,7 @@ The tests use unique names and simulate the status they need.
 ## Roadmap
 
 - [ ] Server-side apply instead of `CreateOrUpdate`
-- [ ] `Downloading` phase and download errors surfaced from init container status
+- [x] `Downloading` phase and download errors surfaced from init container status
 - [ ] Optional HPA from `spec.autoscaling`, without fighting it over `replicas`
 
 ## Tested with
